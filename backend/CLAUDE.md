@@ -15,20 +15,24 @@ src/
     tasks.controller.ts   HTTP only
     tasks.service.ts      business logic only
     tasks.repository.ts   data access only (injectable class, in-memory store)
-    dto/                  request DTOs (class-validator)
+    dto/                  request DTOs (class-validator) and response DTOs
     entities/             domain types
     errors/               domain errors thrown by the service (plain classes, no HTTP)
   health/
     health.module.ts
     health.controller.ts
+    dto/                  health response DTO
 ```
 
 ## Nest patterns
 - **Module**: one per feature. Declares its controllers and providers, exports only what other modules need.
-- **Controller**: routing, status codes (`@HttpCode`), parameter extraction. No business logic, no data access. Delegates to the service, and is the only place that translates domain errors into HTTP errors (see Errors).
+- **Controller**: routing, status codes (`@HttpCode`), parameter extraction. No business logic, no data access. Delegates to the service, and is the only place that translates domain errors into HTTP errors (see Errors) and service results into response DTOs (see DTO).
 - **Service**: `@Injectable()`, holds business logic. Gets the repository through constructor injection and knows nothing about how data is stored. Knows nothing about HTTP either: it never imports `@nestjs/common` exceptions.
 - **Repository**: `@Injectable()` class, async methods returning `Promise<T>`, even for the in-memory store. This keeps the Node async contract and lets tests replace it with a mock.
-- **DTO**: classes with `class-validator` decorators (`@IsString()`, `@IsNotEmpty()`, `@Transform(trim)`). Never validate by hand in a controller.
+- **DTO**: every endpoint has a **request DTO** (when it takes input) and a **response DTO**. Never expose an entity directly to the client.
+  - Request DTO: class with `class-validator` decorators (`@IsString()`, `@IsNotEmpty()`, `@Transform(trim)`), named `Create<Thing>Dto`. Never validate by hand in a controller.
+  - Response DTO: plain class describing exactly what the client receives, named `<Thing>ResponseDto` (for example `TaskResponseDto`, `HealthResponseDto`), with a static `from(entity)` factory. It is the contract with the client, so internal fields can change without breaking it.
+  - The **controller** is responsible for the transformation: the service returns entities (domain types), the controller maps them to response DTOs (`TaskResponseDto.from(task)`, `tasks.map(TaskResponseDto.from)`) before returning. The service never builds or knows response DTOs, and never receives HTTP-shaped input beyond the request DTO's data.
 - **Validation**: global `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })`, set up in `main.ts` and mirrored in e2e tests.
 - **Middleware**: hand-written `LoggerMiddleware implements NestMiddleware`, applied in `AppModule.configure(consumer)` for all routes. Logs method, URL, status code and duration (on `res.on('finish')`) using Nest's `Logger`.
 - **Errors**: two layers.
@@ -49,7 +53,7 @@ Nest's DI container already provides the inversion: classes are the injection to
 
 ## DRY (don't repeat yourself)
 - One source of truth per concern: validation rules live in the DTO, HTTP setup (pipes, middleware) lives once in `main.ts` / `AppModule`, logging lives in one middleware.
-- Reuse DTOs and entity types instead of redefining the same shape in service, controller and tests.
+- Reuse DTOs and entity types instead of redefining the same shape in service, controller and tests. The entity-to-response mapping lives once, in the response DTO's `from` factory.
 - Extract a shared provider or helper on the second real occurrence, not before. No speculative abstractions.
 - Tests: share setup with `beforeEach` or small factory helpers instead of copy-pasting.
 
@@ -64,8 +68,8 @@ Use the `write-backend-tests` skill (`.claude/skills/write-backend-tests`) to ch
 
 ## API contract
 - `GET /health` returns 200 `{ status: 'ok', uptime: <seconds from process.uptime()> }`.
-- `GET /tasks` returns 200 with an array.
-- `POST /tasks` returns 201 with the created task. Invalid body returns 400 (title required, trimmed, non-empty string).
+- `GET /tasks` returns 200 with an array of `TaskResponseDto`.
+- `POST /tasks` returns 201 with the created task as a `TaskResponseDto`. Invalid body returns 400 (title required, trimmed, non-empty string).
 - Bind to `0.0.0.0` and read `PORT` (container requirement).
 
 ## Style
