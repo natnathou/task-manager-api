@@ -17,6 +17,7 @@ src/
     tasks.repository.ts   data access only (injectable class, in-memory store)
     dto/                  request DTOs (class-validator)
     entities/             domain types
+    errors/               domain errors thrown by the service (plain classes, no HTTP)
   health/
     health.module.ts
     health.controller.ts
@@ -24,13 +25,17 @@ src/
 
 ## Nest patterns
 - **Module**: one per feature. Declares its controllers and providers, exports only what other modules need.
-- **Controller**: routing, status codes (`@HttpCode`), parameter extraction. No business logic, no data access. Delegates to the service in one line when possible.
-- **Service**: `@Injectable()`, holds business logic. Gets the repository through constructor injection and knows nothing about how data is stored.
+- **Controller**: routing, status codes (`@HttpCode`), parameter extraction. No business logic, no data access. Delegates to the service, and is the only place that translates domain errors into HTTP errors (see Errors).
+- **Service**: `@Injectable()`, holds business logic. Gets the repository through constructor injection and knows nothing about how data is stored. Knows nothing about HTTP either: it never imports `@nestjs/common` exceptions.
 - **Repository**: `@Injectable()` class, async methods returning `Promise<T>`, even for the in-memory store. This keeps the Node async contract and lets tests replace it with a mock.
 - **DTO**: classes with `class-validator` decorators (`@IsString()`, `@IsNotEmpty()`, `@Transform(trim)`). Never validate by hand in a controller.
 - **Validation**: global `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })`, set up in `main.ts` and mirrored in e2e tests.
 - **Middleware**: hand-written `LoggerMiddleware implements NestMiddleware`, applied in `AppModule.configure(consumer)` for all routes. Logs method, URL, status code and duration (on `res.on('finish')`) using Nest's `Logger`.
-- **Errors**: throw Nest `HttpException` subclasses (`NotFoundException`, `BadRequestException`). No try/catch just to rethrow. Add an exception filter only if a real need appears.
+- **Errors**: two layers.
+  - The service (and repository) throw **domain errors**: plain classes extending `Error`, named for the business problem (for example `TaskNotFoundError`), in the feature's `errors/` folder. They carry no status code and no HTTP or Nest import.
+  - The controller catches them and rethrows the matching Nest `HttpException` (`NotFoundException`, `ConflictException`, `BadRequestException`). Unknown errors are not caught: they propagate and Nest answers 500.
+  - Catch by type (`instanceof`), never by message. Keep the domain-error to HTTP mapping in one private method per controller (DRY), not repeated in each handler.
+  - Invalid request bodies are rejected earlier by the `ValidationPipe` (400), not by the service.
 - **Config**: read `process.env` in one place (`main.ts` for `PORT`). Add `@nestjs/config` only if configuration grows.
 - **Dependency injection**: constructor injection only, with `private readonly`. No `new Service()` inside classes, no static singletons.
 
