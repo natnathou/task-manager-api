@@ -1,0 +1,69 @@
+# Backend (NestJS 10)
+
+Follow the root `CLAUDE.md`. This file covers how code is written in `backend/`.
+
+## Structure
+Organize by feature module, not by technical layer.
+
+```
+src/
+  main.ts                 bootstrap only: pipes, middleware, listen on 0.0.0.0:$PORT
+  app.module.ts           root module, imports feature modules, applies middleware
+  common/                 cross-cutting code shared by modules (middleware, filters, interceptors)
+  tasks/
+    tasks.module.ts
+    tasks.controller.ts   HTTP only
+    tasks.service.ts      business logic only
+    tasks.repository.ts   data access only (injectable class, in-memory store)
+    dto/                  request DTOs (class-validator)
+    entities/             domain types
+  health/
+    health.module.ts
+    health.controller.ts
+```
+
+## Nest patterns
+- **Module**: one per feature. Declares its controllers and providers, exports only what other modules need.
+- **Controller**: routing, status codes (`@HttpCode`), parameter extraction. No business logic, no data access. Delegates to the service in one line when possible.
+- **Service**: `@Injectable()`, holds business logic. Gets the repository through constructor injection and knows nothing about how data is stored.
+- **Repository**: `@Injectable()` class, async methods returning `Promise<T>`, even for the in-memory store. This keeps the Node async contract and lets tests replace it with a mock.
+- **DTO**: classes with `class-validator` decorators (`@IsString()`, `@IsNotEmpty()`, `@Transform(trim)`). Never validate by hand in a controller.
+- **Validation**: global `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })`, set up in `main.ts` and mirrored in e2e tests.
+- **Middleware**: hand-written `LoggerMiddleware implements NestMiddleware`, applied in `AppModule.configure(consumer)` for all routes. Logs method, URL, status code and duration (on `res.on('finish')`) using Nest's `Logger`.
+- **Errors**: throw Nest `HttpException` subclasses (`NotFoundException`, `BadRequestException`). No try/catch just to rethrow. Add an exception filter only if a real need appears.
+- **Config**: read `process.env` in one place (`main.ts` for `PORT`). Add `@nestjs/config` only if configuration grows.
+- **Dependency injection**: constructor injection only, with `private readonly`. No `new Service()` inside classes, no static singletons.
+
+## SOLID, the Nest way
+Nest's DI container already provides the inversion: classes are the injection tokens. Do not add TypeScript interfaces, abstract classes or string tokens just to satisfy SOLID.
+- **S (single responsibility)**: controller routes, service decides, repository stores, DTO validates, middleware logs. If a class does two of these, split it.
+- **O (open/closed)**: extend by adding providers, modules or middleware, not by growing `if/else` chains in an existing service.
+- **L (Liskov)**: if a provider is replaced (test mock, another implementation), it keeps the same method signatures and return shapes.
+- **I (interface segregation)**: small, focused classes. The tasks repository exposes only what tasks need (`findAll`, `create`).
+- **D (dependency inversion)**: depend on injected providers through the constructor, never `new` them. Tests swap a provider with `{ provide: TasksRepository, useValue: mock }`.
+
+## DRY (don't repeat yourself)
+- One source of truth per concern: validation rules live in the DTO, HTTP setup (pipes, middleware) lives once in `main.ts` / `AppModule`, logging lives in one middleware.
+- Reuse DTOs and entity types instead of redefining the same shape in service, controller and tests.
+- Extract a shared provider or helper on the second real occurrence, not before. No speculative abstractions.
+- Tests: share setup with `beforeEach` or small factory helpers instead of copy-pasting.
+
+## Testing
+Use the `write-backend-tests` skill (`.claude/skills/write-backend-tests`) to choose the level and write tests. Three levels, each behavior tested once at the lowest level that proves it:
+- **Unit** (`src/**/*.spec.ts`, beside the code): logic problems, i.e. `if`/`else` branching, and every error path. Dependencies mocked via `{ provide: TasksRepository, useValue: mock }`.
+- **Integration** (`test/*.int-spec.ts`): orchestration of functions that call the data layer. Real Nest DI and real in-memory repository, nothing mocked.
+- **e2e** (`test/*.e2e-spec.ts`): everything else, i.e. the HTTP contract. Use `supertest` to simulate HTTP calls against the full app with the same `ValidationPipe` and middleware as `main.ts`.
+- Build modules with `Test.createTestingModule`.
+- Never mock just to mock: mock only what is needed to isolate the logic under test, otherwise use the real provider.
+- Coverage (`npm run test:cov`) includes all three levels and must be at least 80%.
+
+## API contract
+- `GET /health` returns 200 `{ status: 'ok', uptime: <seconds from process.uptime()> }`.
+- `GET /tasks` returns 200 with an array.
+- `POST /tasks` returns 201 with the created task. Invalid body returns 400 (title required, trimmed, non-empty string).
+- Bind to `0.0.0.0` and read `PORT` (container requirement).
+
+## Style
+- TypeScript strict habits: explicit return types on public methods, no `any`.
+- Run `npm run lint` and `npm run format` before finishing a change.
+- Comments explain why, not what.
