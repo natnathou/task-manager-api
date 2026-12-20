@@ -1,4 +1,4 @@
-a---
+---
 name: check-backend-coverage
 description: Backend-only skill (NestJS, `backend/`). Run the full backend test suite with coverage and verify the 80% minimum required by the assignment. Use before committing or pushing backend changes, or when asked about coverage. Not for the React client.
 ---

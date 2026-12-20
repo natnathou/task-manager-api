@@ -20,6 +20,8 @@ Review the changes without modifying anything. Report findings; the author decid
 - Edge cases: empty and whitespace-only title, extra fields, empty list.
 
 **Project rules**
+- Backend enums and config: enums instead of repeated string literals (collections, environments, health status); configuration read only through `ConfigService<EnvironmentVariables, true>` with the `ConfigKey` enum and `infer`; no `process.env` outside `config/`; `.env.production` never committed and no fallback to the development file in production.
+- Backend errors and DTOs: services throw plain domain errors (no `@nestjs/common` exceptions) and the controller maps them to HTTP in one place; request and response DTOs, with the controller mapping entities to response DTOs; uniqueness and similar checks must be atomic (no check-then-insert across an `await`).
 - Backend: NestJS 10 patterns only; thin controller, logic in the service, data access in the repository; DTOs validated with `class-validator`; no interfaces or abstract classes added only for SOLID; no duplicated logic (DRY).
 - Client: feature modules; pages compose features; components never call `fetch`; network code only in `api.ts` through the shared wrapper; Redux Toolkit slices with `status` and `error`; CSS Modules.
 - Everything written in English.

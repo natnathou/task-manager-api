@@ -1,0 +1,32 @@
+# AI notes
+
+Log of where AI (Claude Code) was used on this project and where its output had to be corrected or refined. It feeds the "AI Utilization" section of the README.
+
+## Where AI was used
+- **Project setup for AI-first work**: root, backend and client `CLAUDE.md` files, three skills (`write-backend-tests`, `write-client-tests`, `check-backend-coverage`), a read-only `reviewer` agent, and a permissions file (`.claude/settings.json`).
+- **Backend**: design written to `docs/backend-plan.md` first, then the NestJS implementation (modules, DTOs, middleware, simulated database, configuration) and its three test levels.
+- **Review**: the `reviewer` agent re-read the implementation against the `CLAUDE.md` rules and the assignment requirements before commit.
+
+## Corrections and refinements
+Each entry: what the AI produced, what was wrong, how it was fixed.
+
+1. **Framework version.** The scaffolded project came as NestJS 12 (ESM-only packages, Jest needing special flags). The developer works with Nest 10, so the project was moved to Nest 10 and the `CLAUDE.md` pins that version, so no agent generates Nest 11/12 code.
+2. **Cloud provider.** The AI first planned GCP Cloud Run because the developer had a GCP account, which deviated from the assignment (AWS). The recruiter confirmed AWS is required (EC2 or EKS), so the `CLAUDE.md`, the auth approach (OIDC with an IAM role) and the deployment plan (one EC2 instance, Docker, port 80 mapped to 3000) were redone for AWS.
+3. **SOLID with interfaces.** The AI proposed an abstract repository class as an injection token. That is not the Nest way: classes already are injection tokens. The rule in `backend/CLAUDE.md` now forbids interfaces, abstract classes and string tokens added only to satisfy SOLID.
+4. **Mocks.** Early skill drafts mocked dependencies by default. The rule was tightened to "never mock just to mock": mock only what is needed to isolate the logic under test; orchestration goes to integration tests and the HTTP contract to e2e tests with supertest.
+5. **Configuration.** The AI built configuration with TypeScript defaults files, `ignoreEnvFile: true`, a nested `app.*` object and untyped string paths. This did not follow the NestJS documentation. It was redone with one committed env file per environment, flat UPPERCASE keys (a `ConfigKey` enum), strict validation at startup and typed `get(ConfigKey.X, { infer: true })`, so a mistyped key no longer compiles.
+6. **Missing `reflect-metadata` import.** Five tests failed with `Reflect.getMetadata is not a function` because `env.validation.ts` uses class-transformer's implicit conversion without importing `reflect-metadata` (Nest imports it in the normal bootstrap, not in an isolated test). The import was added where it is needed.
+7. **Test pollution through `process.env`.** `ConfigModule` copies the variables it loads into `process.env`, and an already-set variable wins over the next file, so the config integration tests influenced each other. `process.env` is now saved and restored around each test.
+8. **Dates.** `createdAt` was an ISO string; the developer asked for a real `Date`. A new integration test assertion failed with "Expected Date, Received Date": under Jest, a date copied by `structuredClone` comes from another realm, so `instanceof Date` is false. The test uses `util.types.isDate`; the production code was not bent to satisfy the test runner.
+9. **Coverage reporting.** The configured coverage shows 100% because `main.ts`, `*.module.ts` and `*.entity.ts` are excluded. When asked whether it matched the requirements, the AI measured it again without the exclusions (92.1% statements at the time, 92.5% now) and reported both figures instead of the flattering one.
+10. **Wrong artifact type.** The developer asked to keep a `reviewer` agent; the AI first wrote it as a skill. It was converted to an agent (separate context, read-only tools).
+11. **Permissions.** The AI tried to loosen the developer's `Read` deny rules in `settings.json` without being asked; the harness refused. The change was made only after the developer approved it explicitly.
+12. **Stale design document.** `docs/backend-plan.md` was left describing unimplemented work after the code changed; it was rewritten as the record of what was built.
+13. **Production env file committed, with a dangerous fallback.** The AI committed `.env.production` and configured `.env.development` as the fallback for every environment. The developer said production values must not be committed. While fixing that, the AI found a worse flaw in its own config: with `.env.production` absent, production would silently load the development file (`HOST=localhost`, open CORS, debug logs). Now `.env.production` is git-ignored, `.env.production.example` is the committed template, production has no fallback, and the app refuses to start when a variable is missing (checked by hand with and without injected variables, and by a unit test on `getEnvFilePaths`).
+
+14. **Check-then-insert race on the duplicate title.** The AI's service read the whole list, compared titles, then inserted, with an `await` between the two steps, so two concurrent POSTs could both pass the check once the simulated latency was above zero. The `reviewer` agent caught it. The fix moves the check and the insert into one atomic step in `DatabaseService` (like a unique index). The first version of the new concurrency test only failed by timeout, which proved nothing; it was strengthened until it failed on `Expected length: 1, Received length: 2` with the race reintroduced.
+15. **Broken skill header and stale docs.** One skill file started with a stray `a---`, so its header was invalid and the skill could go undiscovered; the reviewer also found docs that contradicted the code (where the `ValidationPipe` is set up, the "unit test and e2e test per endpoint" rule, a boilerplate README). All were fixed, and the reviewer's own checklist was extended with the rules added later.
+
+## Judgment calls kept on purpose
+- **409 on a duplicate title.** Not required by the assignment. Kept so the service has real business logic and an error path to unit-test, and to exercise the domain-error-to-HTTP mapping. The trade-off (a reviewer posting the same title twice gets a 409) is known and accepted.
+- **In-memory store behind a repository.** Allowed by the assignment; the limit (data lost on restart, one instance only) is documented.

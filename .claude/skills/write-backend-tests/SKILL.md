@@ -39,6 +39,6 @@ Test each behavior once, at the lowest level that proves it. Do not duplicate a 
 
 ## 3. Verify
 
-1. `cd backend && npm test && npm run test:e2e`
+1. `cd backend`, then run the command of each level you touched (`npm run test:unit`, `npm run test:int`, `npm run test:e2e`), then `npm test` for the full suite.
 2. `npm run test:cov`: coverage includes unit, integration and e2e together and must be at least 80%.
 3. Report the level chosen for each test and why, plus the coverage figures. If below 80%, list uncovered files and lines and add the missing tests at the right level.

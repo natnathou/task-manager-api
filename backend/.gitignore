@@ -36,7 +36,9 @@ lerna-debug.log*
 !.vscode/extensions.json
 
 # dotenv environment variable files
+# Production values are never committed: .env.production.example is the template.
 .env
+.env.production
 .env.development.local
 .env.test.local
 .env.production.local
