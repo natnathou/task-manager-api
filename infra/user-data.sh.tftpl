@@ -1,0 +1,14 @@
+#!/bin/bash
+# Runs once, at first boot. The application itself is deployed by the pipeline.
+set -euo pipefail
+
+dnf install -y docker
+systemctl enable --now docker
+
+# Production settings, injected into the container with `docker run --env-file`.
+# Non-secret values only; the application has no secret today.
+mkdir -p /etc/task-api
+cat > /etc/task-api/prod.env <<'ENV'
+${app_env}
+ENV
+chmod 640 /etc/task-api/prod.env

@@ -1,1 +1,5 @@
 /.idea/
+/prod.env
+
+# The assignment brief belongs to the company: keep it locally, do not publish it.
+/Backend Engineer Assignment*.pdf

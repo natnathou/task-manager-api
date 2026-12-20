@@ -62,15 +62,26 @@ export class EnvironmentVariables {
   @IsInt()
   @Min(0)
   [ConfigKey.DB_LATENCY_MS]: number;
+
+  /** Folder of the built client, served by the API. Empty or missing disables it. */
+  @IsOptional()
+  @IsString()
+  [ConfigKey.CLIENT_DIST_PATH]?: string;
 }
 
-/** An empty value is a missing value, except for CORS_ORIGIN where empty disables CORS. */
+/** Variables that may be empty: an empty value turns the feature off. */
+const OPTIONAL_KEYS: string[] = [
+  ConfigKey.CORS_ORIGIN,
+  ConfigKey.CLIENT_DIST_PATH,
+];
+
+/** An empty value is a missing value, except for the optional variables. */
 function withoutEmptyValues(
   config: Record<string, unknown>,
 ): Record<string, unknown> {
   return Object.fromEntries(
     Object.entries(config).filter(
-      ([key, value]) => value !== '' || key === ConfigKey.CORS_ORIGIN,
+      ([key, value]) => value !== '' || OPTIONAL_KEYS.includes(key),
     ),
   );
 }

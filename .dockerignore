@@ -1,0 +1,20 @@
+# Never bake environment files into the image: production values are injected
+# at run time (docker run --env-file).
+**/.env
+**/.env.*
+
+**/node_modules
+**/dist
+**/coverage
+.git
+.github
+.claude
+.idea
+docs
+infra
+deploy
+**/*.md
+**/*.log
+.DS_Store
+Dockerfile
+.dockerignore

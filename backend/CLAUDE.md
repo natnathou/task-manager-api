@@ -21,6 +21,7 @@ src/
     dto/                  request DTOs (class-validator) and response DTOs
     entities/             domain types
     errors/               domain errors thrown by the service (plain classes, no HTTP)
+  client/                 client-static.options.ts: serves the built client (ServeStaticModule), off when CLIENT_DIST_PATH is empty
   health/
     health.module.ts
     health.controller.ts
@@ -46,8 +47,8 @@ src/
   - Invalid request bodies are rejected earlier by the `ValidationPipe` (400), not by the service.
 - **Config** (follows https://docs.nestjs.com/application/configuration): `@nestjs/config` with env files per environment. `NODE_ENV` (set by the npm scripts, `development` by default) picks the file. Variables already set in the process always win over files.
   - `.env.development` is committed (no secrets) and is also the fallback for tests. **`.env.production` is never committed** (git-ignored); `.env.production.example` is the committed template. In production only `.env.production` is read, with no fallback, so a missing file cannot silently apply development values: the deployment provides the variables (for example `docker run --env-file` on EC2) and validation fails at startup if any is missing.
-  - Keys are flat and **UPPERCASE**, exactly the variable name: `NODE_ENV`, `HOST`, `PORT`, `LOG_LEVELS` (comma-separated), `CORS_ORIGIN` (empty disables CORS), `DB_LATENCY_MS`. Key names are the `ConfigKey` enum (`config/config-key.enum.ts`), and `EnvironmentVariables` declares its properties with them (`[ConfigKey.PORT]: number`). Read with `ConfigService<EnvironmentVariables, true>` and `get(ConfigKey.PORT, { infer: true })`: `infer` makes TypeScript check the key and give the value's type, and a raw string key does not compile. No `?? default` (defaults live in the env files).
-  - Every variable is declared and validated in `config/env.validation.ts` (`validate` function with `class-validator`). All are required except `CORS_ORIGIN`; the app refuses to start on a missing or invalid value.
+  - Keys are flat and **UPPERCASE**, exactly the variable name: `NODE_ENV`, `HOST`, `PORT`, `LOG_LEVELS` (comma-separated), `CORS_ORIGIN` (empty disables CORS), `DB_LATENCY_MS`, `CLIENT_DIST_PATH` (folder of the built client; empty disables serving it). Key names are the `ConfigKey` enum (`config/config-key.enum.ts`), and `EnvironmentVariables` declares its properties with them (`[ConfigKey.PORT]: number`). Read with `ConfigService<EnvironmentVariables, true>` and `get(ConfigKey.PORT, { infer: true })`: `infer` makes TypeScript check the key and give the value's type, and a raw string key does not compile. No `?? default` (defaults live in the env files).
+  - Every variable is declared and validated in `config/env.validation.ts` (`validate` function with `class-validator`). All are required except `CORS_ORIGIN` and `CLIENT_DIST_PATH`; the app refuses to start on a missing or invalid value.
   - `config/config.options.ts` holds the `ConfigModule.forRoot` options and `getEnvFilePaths`, shared by `AppModule` and the integration tests (DRY).
   - `NODE_ENV=production` must be set in the production environment (the npm script and the Docker image set it). Without it the app takes the development path and loads `.env.development`.
   - Never read `process.env` outside `config/`; inject `ConfigService`. The Docker image must not contain any `.env*` file (`.dockerignore`); production values are injected at run time. No secrets exist in this app today; if one appears it comes from the environment, never from the repo.

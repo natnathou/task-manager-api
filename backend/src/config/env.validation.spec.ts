@@ -9,6 +9,7 @@ const validEnv = {
   LOG_LEVELS: 'log,warn,error',
   CORS_ORIGIN: 'https://example.com',
   DB_LATENCY_MS: '10',
+  CLIENT_DIST_PATH: '/app/client',
 };
 
 describe('validate (environment variables)', () => {
@@ -20,6 +21,7 @@ describe('validate (environment variables)', () => {
       LOG_LEVELS: ['log', 'warn', 'error'],
       CORS_ORIGIN: 'https://example.com',
       DB_LATENCY_MS: 10,
+      CLIENT_DIST_PATH: '/app/client',
     });
   });
 
@@ -30,6 +32,14 @@ describe('validate (environment variables)', () => {
     });
 
     expect(config[ConfigKey.LOG_LEVELS]).toEqual(['log', 'warn']);
+  });
+
+  it('accepts a missing or empty CLIENT_DIST_PATH (client not served)', () => {
+    const withoutClient: Record<string, unknown> = { ...validEnv };
+    delete withoutClient.CLIENT_DIST_PATH;
+
+    expect(() => validate(withoutClient)).not.toThrow();
+    expect(() => validate({ ...validEnv, CLIENT_DIST_PATH: '' })).not.toThrow();
   });
 
   it('accepts a missing or empty CORS_ORIGIN (CORS disabled)', () => {

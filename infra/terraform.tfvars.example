@@ -1,0 +1,12 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+aws_region        = "eu-west-1"
+github_repository = "your-github-user/your-repository"
+
+# Your public IP followed by /32, for example "203.0.113.7/32".
+ssh_cidr = "203.0.113.7/32"
+
+# The content of ~/.ssh/id_ed25519.pub (a public key is not a secret).
+ssh_public_key = "ssh-ed25519 AAAA... you@example.com"
+
+# Set to false if the account already has the GitHub OIDC provider.
+# create_github_oidc_provider = false
