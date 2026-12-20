@@ -8,8 +8,8 @@ Organize by feature module, not by technical layer.
 ```
 src/
   main.ts                 bootstrap only: config, logger levels, CORS, setupApp, listen on HOST:PORT
-  app.setup.ts            setupApp(app): global ValidationPipe, shared by main.ts and e2e tests
-  app.module.ts           root module, imports feature modules, applies middleware
+  app.setup.ts            setupApp(app): global prefix, request logger, global ValidationPipe, shared by main.ts and e2e tests
+  app.module.ts           root module, imports feature modules, provides LoggerMiddleware
   config/                 env validation (class-validator), ConfigModule options, environment.enum.ts
   database/               DatabaseService: simulated in-memory database (global module), collection.enum.ts
   common/                 cross-cutting code shared by modules (middleware, filters, interceptors)
@@ -38,7 +38,7 @@ src/
   - Response DTO: plain class describing exactly what the client receives, named `<Thing>ResponseDto` (for example `TaskResponseDto`, `HealthResponseDto`), with a static `from(entity)` factory. It is the contract with the client, so internal fields can change without breaking it.
   - The **controller** is responsible for the transformation: the service returns entities (domain types), the controller maps them to response DTOs (`TaskResponseDto.from(task)`, `tasks.map(TaskResponseDto.from)`) before returning. The service never builds or knows response DTOs, and never receives HTTP-shaped input beyond the request DTO's data.
 - **Validation**: global `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })`, set up once in `setupApp` (`app.setup.ts`), which both `main.ts` and the e2e tests call.
-- **Middleware**: hand-written `LoggerMiddleware implements NestMiddleware`, applied in `AppModule.configure(consumer)` for all routes. Logs method, URL, status code and duration (on `res.on('finish')`) using Nest's `Logger`.
+- **Middleware**: hand-written `LoggerMiddleware implements NestMiddleware`, registered as a provider of `AppModule` and mounted on the app by `setupApp` (`app.use`), not with `consumer.apply().forRoutes('*')`: with a global prefix Nest applies a `*` middleware only to `/api/*` and the excluded routes, so unknown paths (404) and static client files would not be logged. Every request is logged. Logs method, URL, status code and duration (on `res.on('finish')`) using Nest's `Logger`.
 - **Errors**: two layers.
   - The service (and repository) throw **domain errors**: plain classes extending `Error`, named for the business problem (for example `TaskNotFoundError`), in the feature's `errors/` folder. They carry no status code and no HTTP or Nest import.
   - The controller catches them and rethrows the matching Nest `HttpException` (`NotFoundException`, `ConflictException`, `BadRequestException`). Unknown errors are not caught: they propagate and Nest answers 500.
@@ -78,9 +78,10 @@ Use the `write-backend-tests` skill (`.claude/skills/write-backend-tests`) to ch
 - One npm command per level: `npm run test:unit`, `npm run test:int`, `npm run test:e2e`. `npm test` runs all three; `npm run test:cov` runs all three with coverage and must be at least 80%. Coverage is only meaningful on the full run, so there is no per-level coverage command.
 
 ## API contract
+- Every route lives under the global prefix `api` (`API_PREFIX`, set in `setupApp`), because the client is served by the same server. The only exception is `GET /health`, which stays at the root (public URL for monitoring, the load balancer and the assignment). New feature controllers need no prefix of their own.
 - `GET /health` returns 200 `{ status: 'ok', uptime: <seconds from process.uptime()> }`.
-- `GET /tasks` returns 200 with an array of `TaskResponseDto`.
-- `POST /tasks` returns 201 with the created task as a `TaskResponseDto`.
+- `GET /api/tasks` returns 200 with an array of `TaskResponseDto`.
+- `POST /api/tasks` returns 201 with the created task as a `TaskResponseDto`.
   - 400: invalid body (title required, trimmed, non-empty string, at most 200 characters, no unknown field).
   - 409: a task with the same title already exists (compared ignoring case, after trimming); the service throws `DuplicateTaskTitleError`, the controller maps it.
 - Bind address and port come from config: `HOST` is `localhost` in development and `0.0.0.0` in production (required so Docker can forward traffic), `PORT` is 3000 in the container. The EC2 instance publishes it on port 80 (`docker run -p 80:3000`); the security group opens 80 (and SSH).

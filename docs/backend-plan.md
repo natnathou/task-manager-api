@@ -41,17 +41,17 @@ backend/
   test/
     config.int-spec.ts        the dev env file and the production template, loaded and validated through ConfigModule
     tasks.int-spec.ts         service + repository + database, nothing mocked
-    tasks.e2e-spec.ts         HTTP contract of /tasks (supertest)
+    tasks.e2e-spec.ts         HTTP contract of /api/tasks (supertest)
     health.e2e-spec.ts        HTTP contract of /health (supertest)
 ```
 
 ## Behavior
 - `GET /health` returns 200 `{ status: 'ok', uptime }` (seconds).
-- `GET /tasks` returns 200 with `TaskResponseDto[]`.
-- `POST /tasks` returns 201 with a `TaskResponseDto`; the title is trimmed.
+- `GET /api/tasks` returns 200 with `TaskResponseDto[]`.
+- `POST /api/tasks` returns 201 with a `TaskResponseDto`; the title is trimmed.
   - 400: title missing, empty, whitespace-only, not a string, longer than 200, or an unknown field in the body.
   - 409: title already exists.
-- Every request is logged: `POST /tasks 201 1ms`.
+- Every request is logged: `POST /api/tasks 201 1ms`.
 
 ## Configuration
 - Files: `.env.development` is committed (no secrets). **`.env.production` is never committed**; the committed `.env.production.example` is its template. `NODE_ENV` picks the file (set by the npm scripts; `development` by default). In development and tests, `.env.development` is the fallback; in production there is no fallback, so a missing file or variable stops the app at startup instead of silently using development values. Variables already in the process win over the files, so Docker or Terraform inject the production values at run time.
@@ -80,7 +80,7 @@ One npm command per level, plus the full suite:
 
 - Unit: `TasksService` (repository mocked), `TasksController` error mapping (service mocked), `CreateTaskDto` rules, `LoggerMiddleware`, `DatabaseService`, `validate` of the environment.
 - Integration: service + repository + real `DatabaseService`; the development env file and the production template loaded and validated through `ConfigModule`.
-- e2e (supertest): the full HTTP contract of `/tasks` and `/health`, including the response DTO shape.
+- e2e (supertest): the full HTTP contract of `/api/tasks` and `/health`, including the response DTO shape.
 - Coverage: the configured run reports 100% statements / 92.9% branches / 100% functions / 100% lines, **excluding** `main.ts`, `*.module.ts` and `*.entity.ts` (bootstrap and declarations without logic). **Without those exclusions: 92.5% statements, 89.7% branches, 97.5% functions, 91.4% lines.** Both are above the 80% the assignment asks for.
 - Jest note: `process.env` is saved and restored around the config integration tests, because `ConfigModule` copies the variables it loads into `process.env`.
 

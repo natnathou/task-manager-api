@@ -21,6 +21,10 @@ describe('Health (e2e)', () => {
     await app.close();
   });
 
+  it('is not served under the /api prefix', async () => {
+    await request(app.getHttpServer()).get('/api/health').expect(404);
+  });
+
   it('GET /health returns 200 with status ok and a numeric uptime', async () => {
     const { body } = await request(app.getHttpServer())
       .get('/health')

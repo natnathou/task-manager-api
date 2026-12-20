@@ -3,8 +3,8 @@
 Follow the root `CLAUDE.md`. This file covers how code is written in `client/`. The backend contract is in `backend/CLAUDE.md` (API contract section).
 
 ## Requirements from the spec
-- Task list view fetched from `GET /tasks`.
-- Create task form calling `POST /tasks`, with client-side validation.
+- Task list view fetched from `GET /api/tasks`.
+- Create task form calling `POST /api/tasks`, with client-side validation.
 - Loading state, empty state and error messaging (for example an API failure alert).
 - Health status indicator: green/red badge from `GET /health`.
 - Clean component separation, state management (Redux Toolkit) for API calls, standard styling (CSS Modules).
@@ -44,8 +44,8 @@ src/
         HealthBadge/
   shared/                  code used by several features
     api/client.ts          one fetch wrapper (base URL, JSON, error handling)
-    components/            generic UI (for example Alert, Spinner)
-    types/
+    components/            generic UI (today: Alert, with an optional Retry button)
+    types/                 shared types (request-status: idle | loading | succeeded | failed)
 ```
 
 Rules for modules:
@@ -64,7 +64,7 @@ Rules for modules:
 - **Local state**: UI-only state (form input values, open/closed) stays in `useState`; do not put it in Redux.
 - **Forms**: controlled inputs. Validate before sending (title required, trimmed, non-empty), show the message next to the field, disable submit while sending. Server 400 errors are also displayed.
 - **UI states**: every data-driven view handles loading, empty and error explicitly. Errors show a message and a retry action.
-- **Health badge**: green when `GET /health` returns `status: 'ok'`, red on failure or network error. Poll at a modest interval and clean up the timer in the effect cleanup.
+- **Health badge**: green when `GET /health` returns `status: 'ok'`, red on failure or network error. Poll with a chained `setTimeout` (the next check is scheduled when the previous one has finished, so checks never overlap), and clear the timer and abort the request in the effect cleanup.
 - **Effects**: clean up subscriptions, timers and in-flight requests (`AbortController`). No state updates after unmount.
 - **Accessibility**: labelled inputs, `role="alert"` for errors, `aria-live` for status changes, visible focus, colors not the only signal (the badge also has text).
 
@@ -75,7 +75,7 @@ Rules for modules:
 - **DRY**: one fetch wrapper, one place for the API base URL and error handling, types defined once in the feature's `types.ts`. Extract a component or hook on the second real use, not before.
 
 ## API access
-- Use relative URLs (`/tasks`, `/health`). In development, the Vite dev server proxies them to the backend on port 3000 (`server.proxy` in `vite.config.ts`).
+- Use relative URLs (`/api/tasks`, `/health`: the API lives under the `/api` prefix, except `/health`). In development, the Vite dev server proxies them to the backend on port 3000 (`server.proxy` in `vite.config.ts`).
 - API types mirror the backend response shape; update both sides together.
 
 ## Styling
@@ -86,10 +86,16 @@ Rules for modules:
 - TypeScript strict habits: typed props and API responses, no `any`.
 - Run `npm run lint` and `npm run build` before finishing a change (`build` runs `tsc -b`).
 - Comments explain why, not what.
+- **No `enum` on the client**: `tsconfig.app.json` sets `erasableSyntaxOnly`, which forbids enums. For a closed set of values use an `as const` object plus a derived union type (`REQUEST_STATUS`, `HEALTH_STATE`). The enum rule of `backend/CLAUDE.md` does not apply here; the intent is the same (no repeated string literals).
+- Imports are type-only where possible (`verbatimModuleSyntax`).
+- A server error shown under the form (400 or 409) is dismissed as soon as the user edits the title (`clearCreateError`, called from the form through `useTasks`).
+- The task list reload cancels a request still in flight, and a list response is merged with the tasks already known, so a slow response cannot erase a task that was just created. Do not use the thunk `condition` option to skip a fetch while one is loading: under StrictMode the first request is aborted, its `loading` state remains, and the second request would be skipped.
+- `client/package.json` declares `engines.node >= 22.12.0` (Vitest's requirement).
+- The health badge checks `GET /health` on load, then 30 seconds after each previous check has finished (chained `setTimeout`, not `setInterval`; no page reload), and stops when the page unmounts. A periodic check never flickers the badge (no `pending` case in `healthSlice`).
 
 ## Testing
 Use the `write-client-tests` skill (`.claude/skills/write-client-tests`).
 - The spec requires tests and 80% coverage for the backend only. On the client we write a few unit tests for the **slice logic** (reducers, thunks with `api.ts` mocked, pure validation rules) and nothing else.
 - No component or rendering tests, no coverage threshold.
-- Stack: Vitest, beside the code (`*Slice.test.ts`). Add it as a dev dependency when the first test is written.
+- Stack: Vitest (already installed), beside the code (`*Slice.test.ts`, `validation.test.ts`). Run with `npm test` in `client/`.
 - Never write a test just to have a test, and never mock just to mock.

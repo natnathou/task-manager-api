@@ -6,8 +6,8 @@ Take-home for the CHEQ Senior Fullstack Engineer role: a small Task Management A
 
 | Part | State |
 |---|---|
-| Backend API (NestJS 10) | Done: 3 endpoints, logging middleware, validation, 60 tests |
-| React client | Not started (the `client/` folder is still the Vite template) |
+| Backend API (NestJS 10) | Done: 3 endpoints, logging middleware, validation, 66 tests |
+| React client | Done: task list, create form, health badge, 27 unit tests on the state logic |
 | Dockerfile | Not started |
 | Terraform (AWS EC2) | Not started |
 | CI/CD (GitHub Actions) | Not started |
@@ -19,7 +19,7 @@ This README describes what exists today and is updated with each change.
 
 ```
 backend/   NestJS 10 API (Jest, supertest)
-client/    React + Vite + TypeScript (to be built)
+client/    React + Vite + TypeScript + Redux Toolkit
 docs/      backend-plan.md (design record), ai-notes.md (AI usage and corrections)
 .claude/   AI-first setup: skills, reviewer agent, permissions
 CLAUDE.md  project rules for AI assistants (also in backend/ and client/)
@@ -41,10 +41,10 @@ No configuration is needed in development: `backend/.env.development` is committ
 curl localhost:3000/health
 # {"status":"ok","uptime":12.3}
 
-curl -X POST localhost:3000/tasks -H 'content-type: application/json' -d '{"title":"Buy milk"}'
+curl -X POST localhost:3000/api/tasks -H 'content-type: application/json' -d '{"title":"Buy milk"}'
 # {"id":"...","title":"Buy milk","createdAt":"2026-12-20T10:00:00.000Z"}
 
-curl localhost:3000/tasks
+curl localhost:3000/api/tasks
 ```
 
 ## API
@@ -52,14 +52,16 @@ curl localhost:3000/tasks
 | Endpoint | Success | Errors |
 |---|---|---|
 | `GET /health` | 200 `{ status: "ok", uptime }` (seconds) | |
-| `GET /tasks` | 200, array of tasks | |
-| `POST /tasks` body `{ "title": "..." }` | 201, the created task | 400 title missing, empty, whitespace-only, not a string, longer than 200 characters, or unknown field. 409 a task with the same title already exists (case-insensitive) |
+| `GET /api/tasks` | 200, array of tasks | |
+| `POST /api/tasks` body `{ "title": "..." }` | 201, the created task | 400 title missing, empty, whitespace-only, not a string, longer than 200 characters, or unknown field. 409 a task with the same title already exists (case-insensitive) |
 
-A task is `{ id, title, createdAt }`; `createdAt` is an ISO 8601 date. Titles are trimmed. Every request is logged, for example `POST /tasks 201 1ms`.
+The task routes live under the global prefix `/api`, so the pages of the client (served by the same server in production) never clash with the API. `GET /health` is the exception and stays at the root: it is the public URL probed by monitoring and the load balancer.
+
+A task is `{ id, title, createdAt }`; `createdAt` is an ISO 8601 date. Titles are trimmed. Every request is logged, including unknown paths (404), for example `POST /api/tasks 201 1ms`.
 
 Storage is an in-memory store (allowed by the assignment) behind an asynchronous repository, so data is lost on restart and the service must run as a single instance.
 
-## Run the tests
+## Run the backend tests
 
 ```bash
 cd backend
@@ -71,7 +73,7 @@ npm run test:cov       # everything with coverage; fails under 80%
 npm run lint
 ```
 
-60 tests (42 unit, 10 integration, 8 e2e). Coverage is 100% statements / 92.9% branches / 100% functions / 100% lines with `main.ts`, `*.module.ts` and `*.entity.ts` excluded (bootstrap and declarations without logic); without those exclusions it is 92.5% statements, 89.7% branches, 97.5% functions, 91.4% lines. Both are above the 80% required.
+66 tests (42 unit, 10 integration, 14 e2e). Coverage is 100% statements / 92.9% branches / 100% functions / 100% lines with `main.ts`, `*.module.ts` and `*.entity.ts` excluded (bootstrap and declarations without logic); without those exclusions it is 92.5% statements, 89.7% branches, 97.5% functions, 91.4% lines. Both are above the 80% required.
 
 ## Configuration
 
@@ -94,6 +96,26 @@ cp .env.production.example .env.production   # local only, git-ignored
 npm run build && npm run start:prod
 ```
 
+## Run the client locally
+
+Requirements: Node.js 22.12 or newer (Vitest needs it; the `engines` field of `client/package.json` says so), and the backend running on port 3000 (see above).
+
+```bash
+cd client
+npm install
+npm run dev            # http://localhost:5173
+```
+
+The client calls relative URLs (`/api/tasks`, `/health`); in development the Vite dev server proxies them to `http://localhost:3000`, so no CORS setup is needed. It shows the task list (with loading, empty and error states with a Retry button), a form to add a task (client-side validation, and the API's 400 and 409 messages shown under the field), and a green/red badge for `GET /health`, checked on load and then 30 seconds after each previous check has finished, in the background (hover it to see the API uptime). The error under the form disappears as soon as you edit the title.
+
+```bash
+npm test               # 27 unit tests (Vitest): slice logic and title validation
+npm run lint
+npm run build          # type-check + production bundle in dist/
+```
+
+The client has no coverage threshold: the assignment asks for 80% on the backend only, so the client tests cover the state logic (reducers, thunks, validation) and nothing else.
+
 ## System Architecture
 
 ```
@@ -105,6 +127,7 @@ Controller  ->  Service  ->  TasksRepository  ->  DatabaseService (simulated DB)
 
 - The controller validates the request DTO, calls the service, maps entities to response DTOs and turns domain errors into HTTP errors (`DuplicateTaskTitleError` becomes 409). The service knows nothing about HTTP.
 - `DatabaseService` is the only class that knows the data is in memory; it returns copies, can simulate latency, and inserts unique rows atomically (check and insert in one step, like a unique index) so concurrent requests cannot create duplicate titles. Replacing it with a real database touches that layer and, at most, the repository.
+- The client is organized by feature (`features/tasks`, `features/health`), each with its API calls, Redux Toolkit slice, hook and components; a page composes the features, and one shared `fetch` wrapper is the only place that talks to the network. Styling is CSS Modules.
 - Target deployment (not built yet): one AWS EC2 instance running the Docker container, provisioned with Terraform, the container's port 3000 published on port 80, deployed by GitHub Actions on push to `main`. The assignment requires AWS (EC2 or EKS).
 
 ### Scalability: what changes at 10x traffic
@@ -113,7 +136,7 @@ Today this runs on one instance with an in-memory store, which does not scale ho
 
 1. **Shared database first.** Replace `DatabaseService` with a real database (RDS PostgreSQL, or DynamoDB). This is the prerequisite for everything else and the main code change, thanks to the repository layer: the repository keeps its interface, and the unique-title rule that `DatabaseService.insertIfAbsent` enforces today becomes a unique index.
 2. **Horizontal scaling.** An Application Load Balancer in front of an Auto Scaling group of instances (or ECS Fargate, or EKS for a larger system), scaling on CPU or request count. `GET /health` is the target-group health check.
-3. **Reads.** A cache (ElastiCache Redis) in front of `GET /tasks` with invalidation on create, and pagination of `GET /tasks`.
+3. **Reads.** A cache (ElastiCache Redis) in front of `GET /api/tasks` with invalidation on create, and pagination of `GET /api/tasks`.
 4. **Edge.** Serve the static client from S3 behind CloudFront, so the API only handles API traffic.
 5. **Protection.** Rate limiting (`@nestjs/throttler` and WAF), connection pooling to the database.
 6. **Measure before and after.** Load tests, and the metrics from the observability section.

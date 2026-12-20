@@ -23,7 +23,7 @@ Not everything is a unit test. Ask what the code does:
 Examples in this project:
 - Unit: `TasksService` branches and errors with the repository mocked; `LoggerMiddleware` with fake `req`/`res`; a DTO checked through `validate()`.
 - Integration: `TasksService` + real `TasksRepository`: `create` then `findAll` returns the created task.
-- e2e (`supertest`): `POST /tasks` returns 201; invalid body returns 400; `GET /tasks` returns the list; `GET /health` returns 200 with `status` and `uptime`.
+- e2e (`supertest`): `POST /api/tasks` returns 201; invalid body returns 400; `GET /api/tasks` returns the list; `GET /health` returns 200 with `status` and `uptime`.
 
 Test each behavior once, at the lowest level that proves it. Do not duplicate a unit assertion in an e2e test. Code with no branching (a one-line controller delegation) does not need its own unit test: the e2e test covers it.
 

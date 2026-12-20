@@ -22,19 +22,23 @@ describe('Tasks (e2e)', () => {
 
   const createTask = (body: unknown) =>
     request(app.getHttpServer())
-      .post('/tasks')
+      .post('/api/tasks')
       .send(body as object);
 
-  describe('GET /tasks', () => {
+  it('does not serve the tasks routes outside the /api prefix', async () => {
+    await request(app.getHttpServer()).get('/tasks').expect(404);
+  });
+
+  describe('GET /api/tasks', () => {
     it('returns 200 with an empty array when there are no tasks', async () => {
-      await request(app.getHttpServer()).get('/tasks').expect(200, []);
+      await request(app.getHttpServer()).get('/api/tasks').expect(200, []);
     });
 
     it('lists created tasks in the response DTO shape', async () => {
       await createTask({ title: 'Write tests' }).expect(201);
 
       const { body } = await request(app.getHttpServer())
-        .get('/tasks')
+        .get('/api/tasks')
         .expect(200);
 
       expect(body).toHaveLength(1);
@@ -44,7 +48,7 @@ describe('Tasks (e2e)', () => {
     });
   });
 
-  describe('POST /tasks', () => {
+  describe('POST /api/tasks', () => {
     it('returns 201 with the created task in the response DTO shape', async () => {
       const { body } = await createTask({ title: '  Write tests  ' }).expect(
         201,
@@ -74,7 +78,7 @@ describe('Tasks (e2e)', () => {
     it('does not store a rejected task', async () => {
       await createTask({ title: '' }).expect(400);
 
-      await request(app.getHttpServer()).get('/tasks').expect(200, []);
+      await request(app.getHttpServer()).get('/api/tasks').expect(200, []);
     });
   });
 });

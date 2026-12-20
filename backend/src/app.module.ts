@@ -1,4 +1,4 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { LoggerMiddleware } from './common/logger.middleware';
 import { configModuleOptions } from './config/config.options';
@@ -13,9 +13,8 @@ import { TasksModule } from './tasks/tasks.module';
     TasksModule,
     HealthModule,
   ],
+  // Mounted by `setupApp`, not by `configure()`: a `forRoutes('*')` middleware
+  // only covers the routes under the global prefix and would skip unknown paths.
+  providers: [LoggerMiddleware],
 })
-export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(LoggerMiddleware).forRoutes('*');
-  }
-}
+export class AppModule {}

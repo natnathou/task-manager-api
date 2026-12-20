@@ -18,7 +18,7 @@ describe('LoggerMiddleware', () => {
   });
 
   const run = () => {
-    const req = { method: 'POST', originalUrl: '/tasks' };
+    const req = { method: 'POST', originalUrl: '/api/tasks' };
     const res = Object.assign(new EventEmitter(), { statusCode: 201 });
     const next = jest.fn();
     middleware.use(req as never, res as never, next);
@@ -38,6 +38,6 @@ describe('LoggerMiddleware', () => {
     jest.advanceTimersByTime(25);
     res.emit('finish');
 
-    expect(logSpy).toHaveBeenCalledWith('POST /tasks 201 25ms');
+    expect(logSpy).toHaveBeenCalledWith('POST /api/tasks 201 25ms');
   });
 });

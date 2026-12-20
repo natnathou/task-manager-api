@@ -21,7 +21,7 @@ These must be defensible in the technical interview. Keep code consistent with t
 
 ## Commands
 - Backend (`cd backend`): `npm run start:dev`, `npm test` (all levels), `npm run test:unit`, `npm run test:int`, `npm run test:e2e`, `npm run test:cov` (all levels, 80% threshold), `npm run lint`
-- Client (`cd client`): `npm run dev`, `npm run build`, `npm run lint`
+- Client (`cd client`): `npm run dev` (needs the backend on port 3000), `npm test` (Vitest), `npm run build`, `npm run lint`
 
 ## Rules
 - Coverage must stay at or above 80% (Jest). Unit tests mock the data layer and cover business logic.
